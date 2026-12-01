@@ -845,6 +845,16 @@ function render(libs, label, maven, expoPackageList) {
 // The react-native package the app resolves, for CMake's ${REACT_NATIVE_DIR}.
 let reactNativeDir = null;
 
+// The packages the app's package.json keeps out of Android autolinking: `expo.autolinking.android
+// .exclude`, else `expo.autolinking.exclude`, as Expo's autolinking merges them (the platform's
+// options override the shared ones). Expo's resolver already leaves them out of the Expo modules;
+// they must not come back as React Native libraries either, which it doesn't link them as.
+function excludedPackages(app) {
+  const autolinking = app.expo?.autolinking;
+  const list = autolinking?.android?.exclude ?? autolinking?.exclude ?? [];
+  return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string") : []);
+}
+
 function main() {
   const packageJson = path.resolve(args["package-json"]);
   const app = JSON.parse(fs.readFileSync(packageJson, "utf8"));
@@ -853,12 +863,14 @@ function main() {
   reactNativeDir = fs.realpathSync(path.dirname(appRequire.resolve("react-native/package.json")));
   const reactNativeMinor = Number(rnPackage.version.split(".")[1]);
   const appDeps = new Set(Object.keys(app.dependencies ?? {}));
+  const excluded = excludedPackages(app);
   const expoModules = resolveExpoModules(packageJson, appRequire);
   const expo = expoModules ? describeExpo(expoModules, appDeps, rnPackage.version, reactNativeMinor, appRequire) : null;
   const expoPackages = new Set(expo ? expo.libs.map((l) => l.npmPackage) : []);
   const libs = [];
   for (const name of Object.keys(app.dependencies ?? {}).sort()) {
     if (name === "react-native" || name === "react") continue;
+    if (excluded.has(name)) continue;
     if (expoPackages.has(name) && !expo.alsoReactNative.has(name)) continue;
     let pkgDir;
     try {

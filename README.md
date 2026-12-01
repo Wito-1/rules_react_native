@@ -204,6 +204,10 @@ react_native_autolink(name = "autolink", node_modules = ":node_modules")   # baz
 react_native_android_app(name = "app", deps = react_native_libraries(), ...)
 ```
 
+A package the app's `package.json` lists in `expo.autolinking.android.exclude` (or, without an
+Android list, `expo.autolinking.exclude`) isn't linked, as Expo's autolinking skips it: for a
+library the app uses on iOS only, say.
+
 `autolink_test` fails when the file is stale (after adding or upgrading a library), like
 `bazel run //:gazelle` and its diff check. `bazel run :autolink` also lists the Maven artifacts
 the libraries use (from their `build.gradle` `dependencies`): put those in the Maven spec's
