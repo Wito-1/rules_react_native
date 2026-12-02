@@ -58,12 +58,13 @@ def _react_native_impl(mctx):
     hubs = {}
     defaults = {}
     rn_minors = {}
+    maven_tags = []
     for mod in mctx.modules:
         for tag in mod.tags.maven:
             if tag.name in hubs:
                 fail("react_native.maven: repository {} is declared by both {} and {}".format(tag.name, hubs[tag.name], mod.name))
             hubs[tag.name] = mod.name
-            android_maven_repository(name = tag.name, lock_file = tag.lock_file)
+            maven_tags.append(tag)
             minor, build_type = _react_android_minor(mctx, tag.lock_file)
             if minor:
                 rn_minors[tag.name] = minor
@@ -96,6 +97,20 @@ def _react_native_impl(mctx):
                 ndk = _choose("NDK", tag.ndk, NDKS)
 
     platform = PLATFORMS[compile_sdk]
+
+    # The Maven sets keep their native libraries' symbol tables, extracted with the host NDK's
+    # objcopy when they are fetched.
+    objcopy = {
+        host: "@rn_android_ndk_{}//:toolchains/llvm/prebuilt/{}/bin/llvm-objcopy".format(host, NDKS[ndk][host].host_dir)
+        for host in _HOSTS
+    }
+    for tag in maven_tags:
+        android_maven_repository(
+            name = tag.name,
+            lock_file = tag.lock_file,
+            objcopy_linux = objcopy["linux"],
+            objcopy_macos = objcopy["macos"],
+        )
     for host in _HOSTS:
         archive = BUILD_TOOLS[build_tools][host]
         android_sdk_repository(
@@ -128,7 +143,7 @@ def _react_native_impl(mctx):
         name = "rn_android_ndk",
         linux_repo = "rn_android_ndk_linux",
         macos_repo = "rn_android_ndk_macos",
-        targets = ["clang", "objcopy", "toolchain_files"],
+        targets = ["clang", "libcxx_shared", "objcopy", "toolchain_files"],
     )
     profile_repository(
         name = "rn_profile",

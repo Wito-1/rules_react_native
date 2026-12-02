@@ -450,7 +450,7 @@ def _android_apk_impl(ctx):
         progress_message = "Signing %{label}",
     )
 
-    aab = _app_bundle(ctx, res_info, package, mapping)
+    aab = _app_bundle(ctx, res_info, package, mapping, native_libs)
     debug_libs = [l for l in depset(transitive = [i.native_debug_libs for i in infos]).to_list() if l.abi in ctx.attr.abis]
     native_debug_symbols = ctx.actions.declare_file(ctx.label.name + "/native-debug-symbols.zip")
     zip_args = ctx.actions.args()
@@ -492,7 +492,44 @@ _BUNDLE_CONFIG = {
     },
 }
 
-def _app_bundle(ctx, res_info, package, mapping):
+# The NDK's sysroot directory of each ABI, for its unstripped libc++_shared.so.
+_NDK_TRIPLES = {
+    "aarch64-linux-android": "arm64-v8a",
+    "arm-linux-androideabi": "armeabi-v7a",
+    "i686-linux-android": "x86",
+    "x86_64-linux-android": "x86_64",
+}
+
+def _native_symbols(ctx, infos, native_libs, debug_libs):
+    """Symbol tables of the packaged prebuilt libraries, as a directory of <abi>/<lib>.sym."""
+    built = {(l.abi, l.file.basename): True for l in debug_libs}
+    prebuilt = [l for l in native_libs if (l.abi, l.file.basename) not in built]
+    candidates = [l for l in depset(transitive = [i.native_symbols for i in infos]).to_list() if l.abi in ctx.attr.abis]
+    for f in ctx.files._libcxx_shared:
+        abi = _NDK_TRIPLES.get(f.dirname.rsplit("/", 1)[1])
+        if abi in ctx.attr.abis:
+            candidates.append(struct(abi = abi, file = f))
+    out = ctx.actions.declare_directory(ctx.label.name + "/native_symbols")
+    args = ctx.actions.args()
+    args.add("--objcopy", ctx.file._objcopy)
+    args.add_all(["%s=%s" % (l.abi, l.file.path) for l in prebuilt], before_each = "--lib")
+    args.add_all(["%s=%s" % (l.abi, l.file.path) for l in candidates], before_each = "--candidate")
+    args.add("--out_dir", out.path)
+    ctx.actions.run(
+        executable = ctx.executable._native_symbols,
+        arguments = [args],
+        inputs = [l.file for l in prebuilt + candidates],
+        tools = [ctx.file._objcopy],
+        outputs = [out],
+        mnemonic = "AndroidNativeSymbols",
+        progress_message = "Extracting native symbol tables of %{label}",
+    )
+    return out
+
+def _symbol_metadata(f):
+    return "--metadata-file=com.android.tools.build.debugsymbols/%s:%s" % (f.tree_relative_path, f.path)
+
+def _app_bundle(ctx, res_info, package, mapping, native_libs):
     """Builds the unsigned .aab: same content as the APK, resources in proto format."""
     proto_resources = ctx.actions.declare_file(ctx.label.name + "/proto_resources.ap_")
     ctx.actions.run(
@@ -510,10 +547,12 @@ def _app_bundle(ctx, res_info, package, mapping):
     ctx.actions.write(config, json.encode_indent(_BUNDLE_CONFIG))
 
     # Play reads these from the bundle's metadata: deobfuscation of Java stack traces and
-    # symbolication of native ones, with no separate upload.
+    # symbolication of native ones (full debug info for the libraries built here, symbol tables
+    # for prebuilt ones, as AGP's `debugSymbolLevel 'SYMBOL_TABLE'`), with no separate upload.
     infos = collect_android_infos(resolve_app_deps(ctx.attr.deps))
     debug_libs = [l for l in depset(transitive = [i.native_debug_libs for i in infos]).to_list() if l.abi in ctx.attr.abis]
     metadata = [("com.android.tools.build.debugsymbols/%s/%s.dbg" % (l.abi, l.file.basename), l.file) for l in debug_libs]
+    symbols = _native_symbols(ctx, infos, native_libs, debug_libs)
     if mapping:
         metadata.append(("com.android.tools.build.obfuscation/proguard.map", mapping))
 
@@ -523,13 +562,14 @@ def _app_bundle(ctx, res_info, package, mapping):
     args.add("--modules=" + module.path)
     args.add("--config=" + config.path)
     args.add_all(["--metadata-file=%s:%s" % (path, f.path) for path, f in metadata])
+    args.add_all([symbols], map_each = _symbol_metadata, expand_directories = True)
     args.add("--output=" + aab.path)
     run_java_tool(
         ctx,
         main_class = "com.android.tools.build.bundletool.BundleToolMain",
         classpath = ctx.files._bundletool_classpath,
         arguments = [args],
-        inputs = [module, config] + [f for _, f in metadata],
+        inputs = [module, config, symbols] + [f for _, f in metadata],
         outputs = [aab],
         mnemonic = "AndroidBuildBundle",
         progress_message = "Building the app bundle of %{label}",
@@ -567,6 +607,9 @@ the R8 mapping and native debug symbols in its metadata), `native_debug_symbols`
         "_build_apk": attr.label(default = "//react_native/android/tools:build_apk", executable = True, cfg = "exec"),
         "_bundletool_classpath": attr.label(default = "@rn_bundletool_maven//:all", cfg = "exec"),
         "_d8_classpath": attr.label(default = "@rn_android_sdk//:d8_jar", cfg = "exec"),
+        "_libcxx_shared": attr.label(default = "@rn_android_ndk//:libcxx_shared", cfg = "exec"),
+        "_native_symbols": attr.label(default = "//react_native/android/tools:native_symbols", executable = True, cfg = "exec"),
+        "_objcopy": attr.label(default = "@rn_android_ndk//:objcopy", allow_single_file = True, cfg = "exec"),
         "_proguard_defaults": attr.label(default = "//react_native/android:proguard-defaults.pro", allow_single_file = True),
         "_r8": attr.label(default = "//react_native/android/tools:r8", executable = True, cfg = "exec"),
         "_zipper": attr.label(default = "@bazel_tools//tools/zip:zipper", executable = True, cfg = "exec"),

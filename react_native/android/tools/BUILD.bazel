@@ -170,3 +170,24 @@ py_binary(
     legacy_create_init = 0,
     visibility = ["//visibility:public"],
 )
+
+py_library(
+    name = "native_symbols_lib",
+    srcs = ["native_symbols.py"],
+    imports = ["."],
+)
+
+py_binary(
+    name = "native_symbols",
+    legacy_create_init = 0,
+    srcs = ["native_symbols.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "native_symbols_test",
+    size = "small",
+    srcs = ["native_symbols_test.py"],
+    legacy_create_init = 0,
+    deps = [":native_symbols_lib"],
+)

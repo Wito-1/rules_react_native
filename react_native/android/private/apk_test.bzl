@@ -23,6 +23,7 @@ def _react_native_apk_test_impl(ctx):
     args += ["--asset=" + a for a in ctx.attr.assets]
     args += ["--entry=" + e for e in ctx.attr.entries]
     args += ["--class=" + c for c in ctx.attr.classes]
+    args += ["--native_symbols=" + lib for lib in ctx.attr.native_symbols]
     bundle_files = []
     if ctx.attr.aab:
         aab = [f for f in ctx.attr.apk[OutputGroupInfo].aab.to_list()][0]
@@ -51,7 +52,8 @@ react_native_apk_test = rule(
     doc = """Checks a built APK without a device: manifest package, 16 KiB alignment, signature, and
 that every ABI ships the expected native libraries uncompressed, plus the expected assets. With
 `aab = True`, also validates the app's bundle with bundletool and checks it carries the same
-libraries and assets plus native debug symbols.""",
+libraries and assets plus native debug symbols: full debug info for libappmodules.so and the
+symbol tables of `native_symbols`.""",
     attrs = {
         "aab": attr.bool(doc = "Also check the app bundle (`apk` must be a `react_native_android_app`)."),
         "abis": attr.string_list(default = ["arm64-v8a", "x86_64"], doc = "Exactly the ABIs the APK must ship."),
@@ -65,6 +67,10 @@ libraries and assets plus native debug symbols.""",
         "native_libs": attr.string_list(
             default = ["libreactnative.so", "libappmodules.so", "libhermesvm.so", "libc++_shared.so"],
             doc = "Libraries every ABI must ship.",
+        ),
+        "native_symbols": attr.string_list(
+            default = ["libreactnative.so", "libc++_shared.so"],
+            doc = "Prebuilt libraries whose symbol tables (`<lib>.sym`) every ABI's bundle metadata must carry. With `aab` only.",
         ),
         "package": attr.string(mandatory = True, doc = "Expected application id."),
         "_aapt2": attr.label(default = "@rn_android_sdk//:aapt2", allow_single_file = True),

@@ -148,8 +148,28 @@ def _manifest_package(rctx, manifest):
     start += len("package=\"")
     return content[start:content.find("\"", start)]
 
+def _extract_symbol_tables(rctx, objcopy, name):
+    """Writes {name}/symbols/<abi>/<lib>.sym for each prefab copy of a library the AAR packages.
+
+    `--strip-debug` keeps the symbol table and drops DWARF, as AGP's `debugSymbolLevel
+    'SYMBOL_TABLE'`: about 11MB instead of 140MB for one ABI of libreactnative.so.
+    """
+    for module in _list_dirs(rctx, "{}/prefab/modules".format(name)):
+        libs = "{}/prefab/modules/{}/libs".format(name, module)
+        for platform in _list_dirs(rctx, libs):
+            abi = platform.removeprefix("android.")
+            for lib in rctx.path("{}/{}".format(libs, platform)).readdir():
+                if not lib.basename.endswith(".so") or not rctx.path("{}/jni/{}/{}".format(name, abi, lib.basename)).exists:
+                    continue
+                out = "{}/symbols/{}/{}.sym".format(name, abi, lib.basename)
+                rctx.file(out, "")
+                result = rctx.execute([objcopy, "--strip-debug", str(lib), out])
+                if result.return_code != 0:
+                    fail("objcopy --strip-debug {}: {}".format(lib, result.stderr))
+
 def _android_maven_repository_impl(rctx):
     lock = json.decode(rctx.read(rctx.attr.lock_file))
+    objcopy = rctx.path(rctx.attr.objcopy_macos if "mac" in rctx.os.name.lower() else rctx.attr.objcopy_linux)
     import_bzl = str(rctx.attr._aar_bzl)
     build = [
         'load("{}", "android_maven_import", "android_maven_set")'.format(import_bzl),
@@ -175,7 +195,9 @@ def _android_maven_repository_impl(rctx):
             )
 
             # prefab/ holds headers plus unstripped copies of jni/ libraries (~300MB for
-            # react-android alone). Linking against the stripped jni/ copies works the same.
+            # react-android alone). Linking against the stripped jni/ copies works the same, so
+            # only their symbol tables are kept, for the app bundle's metadata.
+            _extract_symbol_tables(rctx, objcopy, name)
             for module in _list_dirs(rctx, "{}/prefab/modules".format(name)):
                 rctx.delete("{}/prefab/modules/{}/libs".format(name, module))
             attrs.update({
@@ -184,6 +206,7 @@ def _android_maven_repository_impl(rctx):
                 "jars": 'glob(["{0}/classes.jar", "{0}/libs/*.jar"], allow_empty = True)'.format(name),
                 "manifest": repr("{}/AndroidManifest.xml".format(name)),
                 "native_libs": 'glob(["{}/jni/*/*.so"], allow_empty = True)'.format(name),
+                "native_symbols": 'glob(["{}/symbols/*/*.sym"], allow_empty = True)'.format(name),
                 "prefab_headers": 'glob(["{}/prefab/modules/*/include/**"], allow_empty = True)'.format(name),
                 "proguard_specs": 'glob(["{}/proguard.txt"], allow_empty = True)'.format(name),
                 "r_txt": 'glob(["{}/R.txt"], allow_empty = True)'.format(name),
@@ -212,6 +235,8 @@ android_maven_repository = repository_rule(
     doc = "Downloads every artifact in an Android Maven lockfile; AARs are unpacked so their parts are plain inputs.",
     attrs = {
         "lock_file": attr.label(mandatory = True, allow_single_file = True),
+        "objcopy_linux": attr.label(mandatory = True, doc = "llvm-objcopy of the Linux host's NDK."),
+        "objcopy_macos": attr.label(mandatory = True, doc = "llvm-objcopy of the macOS host's NDK."),
         "_aar_bzl": attr.label(default = "//react_native/android/private:aar.bzl"),
     },
 )
@@ -254,6 +279,12 @@ filegroup(
 filegroup(
     name = "objcopy",
     srcs = ["{tc}/bin/llvm-objcopy"],
+)
+
+# The unstripped C++ runtime per target triple, whose symbol table goes in an app bundle's metadata.
+filegroup(
+    name = "libcxx_shared",
+    srcs = glob(["{tc}/sysroot/usr/lib/*-linux-android*/libc++_shared.so"]),
 )
 
 # Only what compiling and linking one shared library needs: clang finds bin/../sysroot and its

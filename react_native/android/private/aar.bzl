@@ -9,6 +9,7 @@ AndroidLibraryInfo = provider(
         "resources": "depset[struct(package, flata, r_txt, manifest)], dependencies before dependents so later entries win when linked as overlays",
         "native_libs": "depset[struct(abi, file)]",
         "native_debug_libs": "depset[struct(abi, file)]: unstripped copies of native_libs built here, for crash symbolication",
+        "native_symbols": "depset[struct(abi, file)]: symbol tables of prebuilt native_libs (an AAR's prefab/ copies, debug info stripped); the app bundle takes those whose build ID matches a packaged library",
         "assets": "depset[struct(path, file)]",
         "cc_headers": "depset[File]: prefab headers, for compiling against the library's native code",
         "cc_include_dirs": "depset[str]: include roots of `cc_headers`",
@@ -158,6 +159,7 @@ def merge_android_infos(
         resources = [],
         native_libs = [],
         native_debug_libs = [],
+        native_symbols = [],
         assets = [],
         cc_headers = [],
         cc_include_dirs = [],
@@ -174,6 +176,7 @@ def merge_android_infos(
         resources: This target's own resource structs.
         native_libs: This target's own native library structs.
         native_debug_libs: Unstripped copies of `native_libs`.
+        native_symbols: Symbol tables of prebuilt `native_libs`.
         assets: This target's own asset structs.
         cc_headers: This target's own prefab headers.
         cc_include_dirs: Include roots of `cc_headers`.
@@ -196,6 +199,7 @@ def merge_android_infos(
         resources = depset(resources, transitive = [i.resources for i in infos], order = "postorder"),
         native_libs = depset(native_libs, transitive = [i.native_libs for i in infos]),
         native_debug_libs = depset(native_debug_libs, transitive = [i.native_debug_libs for i in infos]),
+        native_symbols = depset(native_symbols, transitive = [i.native_symbols for i in infos]),
         assets = depset(assets, transitive = [i.assets for i in infos]),
         cc_headers = depset(cc_headers, transitive = [i.cc_headers for i in infos]),
         cc_include_dirs = depset(cc_include_dirs, transitive = [i.cc_include_dirs for i in infos]),
@@ -271,6 +275,7 @@ def compile_resources(ctx, aapt2, name, res_dir, res_files):
 def _android_maven_import_impl(ctx):
     resources = []
     native_libs = []
+    native_symbols = []
     assets = []
     include_dirs = {}
     for f in ctx.files.prefab_headers:
@@ -289,6 +294,8 @@ def _android_maven_import_impl(ctx):
         react_native = ":".join(ctx.attr.coordinate.split(":")[:2]) in _REACT_NATIVE_NATIVE_ARTIFACTS
         for f in ctx.files.native_libs:
             native_libs.append(struct(abi = f.dirname.rsplit("/", 1)[1], file = f, react_native = react_native))
+        for f in ctx.files.native_symbols:
+            native_symbols.append(struct(abi = f.dirname.rsplit("/", 1)[1], file = f))
         for f in ctx.files.assets:
             assets.append(struct(path = f.path[len(aar_root) + len("/assets/"):], file = f))
 
@@ -306,6 +313,7 @@ def _android_maven_import_impl(ctx):
             exports = ctx.attr.exports,
             resources = resources,
             native_libs = native_libs,
+            native_symbols = native_symbols,
             assets = assets,
             cc_headers = ctx.files.prefab_headers,
             cc_include_dirs = include_dirs.keys(),
@@ -333,6 +341,7 @@ android_maven_import = rule(
         "jars": attr.label_list(allow_files = [".jar"]),
         "manifest": attr.label(allow_single_file = True),
         "native_libs": attr.label_list(allow_files = [".so"]),
+        "native_symbols": attr.label_list(allow_files = [".sym"], doc = "Symbol tables of `native_libs`, from the AAR's unstripped prefab/ copies."),
         "prefab_headers": attr.label_list(allow_files = True),
         "proguard_specs": attr.label_list(allow_files = True, doc = "The AAR's consumer proguard.txt."),
         "r_txt": attr.label_list(allow_files = True),

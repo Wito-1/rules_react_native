@@ -45,6 +45,12 @@ def main() -> int:
         help="A Java class (e.g. expo.modules.ExpoModulesPackageList) the APK's dex files must define or reference",
     )
     parser.add_argument("--aab", help="The app's bundle, checked as well")
+    parser.add_argument(
+        "--native_symbols",
+        action="append",
+        default=[],
+        help="Library whose symbol table (<lib>.sym) the bundle metadata must carry for every ABI",
+    )
     parser.add_argument("--bundletool_classpath", action="append", default=[])
     args = parser.parse_args()
 
@@ -155,9 +161,11 @@ def _check_bundle(args: argparse.Namespace) -> list[str]:
         for lib in args.native_lib:
             if f"base/lib/{abi}/{lib}" not in names:
                 failures.append(f"bundle is missing base/lib/{abi}/{lib}")
-        symbols = f"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/libappmodules.so.dbg"
-        if symbols not in names:
-            failures.append(f"bundle is missing {symbols}")
+        symbols = [f"{abi}/libappmodules.so.dbg"] + [f"{abi}/{lib}.sym" for lib in args.native_symbols]
+        for path in symbols:
+            entry = f"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{path}"
+            if entry not in names:
+                failures.append(f"bundle is missing {entry}")
     for asset in args.asset:
         if f"base/assets/{asset}" not in names:
             failures.append(f"bundle is missing base/assets/{asset}")

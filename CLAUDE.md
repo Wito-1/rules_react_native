@@ -102,7 +102,11 @@ that re-pinning the examples is a no-op, and checks that Linux arm64 fails with 
   bundletool from `@rn_bundletool_maven`. That Maven build embeds no aapt2 (pass `--aapt2`) and
   needs kotlin-stdlib it doesn't declare. Don't sign the .aab in the build (jarsigner's signing time
   breaks reproducibility). `libappmodules.so` links with `-g`; the packaged copy is
-  `llvm-objcopy --strip-unneeded`, the unstripped one is `native_debug_libs`.
+  `llvm-objcopy --strip-unneeded`, the unstripped one is `native_debug_libs`. Prebuilt libraries'
+  symbol tables (`native_symbols`) are made at fetch time: `android_maven_repository` runs the host
+  NDK's `llvm-objcopy --strip-debug` on each AAR's `prefab/` copy of a `jni/` library before
+  deleting `prefab/.../libs` (~300MB). `native_symbols.py` keeps only tables whose GNU build ID
+  matches a packaged library, plus the NDK sysroot's `libc++_shared.so`.
 - **versionCode from `--embed_label`** (`version_code_from_embed_label`): `stamp_version_code.py`
   rewrites the merged manifest from `ctx.info_file`. That file changes with every commit, so only
   this one small action may read it; aapt2 keeps a manifest's versionCode over `--version-code`.

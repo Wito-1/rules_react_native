@@ -61,13 +61,15 @@ its `react_packages` are added to PackageList.
 <pre>
 load("@rules_react_native//react_native:defs.bzl", "react_native_apk_test")
 
-react_native_apk_test(<a href="#react_native_apk_test-name">name</a>, <a href="#react_native_apk_test-aab">aab</a>, <a href="#react_native_apk_test-abis">abis</a>, <a href="#react_native_apk_test-apk">apk</a>, <a href="#react_native_apk_test-assets">assets</a>, <a href="#react_native_apk_test-classes">classes</a>, <a href="#react_native_apk_test-entries">entries</a>, <a href="#react_native_apk_test-native_libs">native_libs</a>, <a href="#react_native_apk_test-package">package</a>)
+react_native_apk_test(<a href="#react_native_apk_test-name">name</a>, <a href="#react_native_apk_test-aab">aab</a>, <a href="#react_native_apk_test-abis">abis</a>, <a href="#react_native_apk_test-apk">apk</a>, <a href="#react_native_apk_test-assets">assets</a>, <a href="#react_native_apk_test-classes">classes</a>, <a href="#react_native_apk_test-entries">entries</a>, <a href="#react_native_apk_test-native_libs">native_libs</a>, <a href="#react_native_apk_test-native_symbols">native_symbols</a>,
+                      <a href="#react_native_apk_test-package">package</a>)
 </pre>
 
 Checks a built APK without a device: manifest package, 16 KiB alignment, signature, and
 that every ABI ships the expected native libraries uncompressed, plus the expected assets. With
 `aab = True`, also validates the app's bundle with bundletool and checks it carries the same
-libraries and assets plus native debug symbols.
+libraries and assets plus native debug symbols: full debug info for libappmodules.so and the
+symbol tables of `native_symbols`.
 
 **ATTRIBUTES**
 
@@ -82,6 +84,7 @@ libraries and assets plus native debug symbols.
 | <a id="react_native_apk_test-classes"></a>classes |  Java classes the dex files must contain, e.g. `expo.modules.ExpoModulesPackageList` (which is only loaded by reflection). A descriptor search: a class only referenced by typed code also passes.   | List of strings | optional |  `[]`  |
 | <a id="react_native_apk_test-entries"></a>entries |  Any other paths that must exist in the APK, e.g. res/drawable-xhdpi-v4/images_logo.png.   | List of strings | optional |  `[]`  |
 | <a id="react_native_apk_test-native_libs"></a>native_libs |  Libraries every ABI must ship.   | List of strings | optional |  `["libreactnative.so", "libappmodules.so", "libhermesvm.so", "libc++_shared.so"]`  |
+| <a id="react_native_apk_test-native_symbols"></a>native_symbols |  Prebuilt libraries whose symbol tables (`<lib>.sym`) every ABI's bundle metadata must carry. With `aab` only.   | List of strings | optional |  `["libreactnative.so", "libc++_shared.so"]`  |
 | <a id="react_native_apk_test-package"></a>package |  Expected application id.   | String | required |  |
 
 

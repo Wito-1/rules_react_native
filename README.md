@@ -369,8 +369,12 @@ and layouts name, every library's consumer rules (an AAR's `proguard.txt`, rules
 under `META-INF/`, a library's `proguard_specs`) and the app's `proguard_specs`.
 
 `<name>.aab` is built by bundletool from the same content as the APK, with resources converted to
-proto format. Like AGP's, it carries the R8 mapping and `libappmodules.so`'s debug symbols in its
-metadata, so Play deobfuscates and symbolicates crashes with no separate upload. For other crash
+proto format. Like AGP's, it carries the R8 mapping and native symbols in its metadata, so Play
+deobfuscates and symbolicates crashes with no separate upload: full debug info for
+`libappmodules.so`, and for the prebuilt libraries (React Native, Hermes, fbjni, the NDK's
+`libc++_shared.so`) the symbol tables AGP's `debugSymbolLevel 'SYMBOL_TABLE'` writes. Those come
+from the AARs' unstripped `prefab/` copies, extracted when the Maven set is fetched (the copies
+themselves are dropped), and each is used only when its build ID matches the packaged library. For other crash
 reporters, the app's output groups `proguard_mapping` and `native_debug_symbols` (Play's
 `native-debug-symbols.zip` layout) and the bundle's `sourcemap` (Metro's map composed with Hermes',
 as the Gradle plugin makes it) hold the same data. The bundle is unsigned in the build:
