@@ -60,6 +60,7 @@ react_native_apk_test(
         "libc++_shared.so",
         "libexpo-modules-core.so",
         "libexpo-modules-jsi.so",
+        "libexpo-modules-v2.so",
         "libhermesvm.so",
         "libreactnative.so",
     ],

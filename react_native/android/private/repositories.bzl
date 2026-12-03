@@ -177,7 +177,16 @@ def _android_maven_repository_impl(rctx):
         'package(default_visibility = ["//visibility:public"])',
         "",
     ]
+    files = {}
     for name, entry in sorted(lock["artifacts"].items()):
+        packaging = entry.get("packaging")
+        if packaging == "zip":
+            # A `classifier@zip` file (C++ sources a library's native build compiles), unpacked
+            # as it is, all of it in one filegroup.
+            rctx.download_and_extract(url = entry["url"], sha256 = entry["sha256"], output = name, type = "zip")
+            build.append("filegroup(\n    name = {},\n    srcs = glob([{}]),\n)\n".format(repr(name), repr(name + "/**")))
+            files[name] = True
+            continue
         attrs = {
             "coordinate": repr(entry["coordinate"]),
             "deps": repr([":" + d for d in entry["deps"]]),
@@ -185,7 +194,6 @@ def _android_maven_repository_impl(rctx):
             # matches what they built with.
             "exports": repr([":" + d for d in entry.get("api_deps", entry["deps"])]),
         }
-        packaging = entry.get("packaging")
         if packaging == "aar":
             rctx.download_and_extract(
                 url = entry["url"],
@@ -196,10 +204,15 @@ def _android_maven_repository_impl(rctx):
 
             # prefab/ holds headers plus unstripped copies of jni/ libraries (~300MB for
             # react-android alone). Linking against the stripped jni/ copies works the same, so
-            # only their symbol tables are kept, for the app bundle's metadata.
+            # only their symbol tables are kept, for the app bundle's metadata. Static libraries
+            # (kolibri-android's libkolibri.a), which only prefab/ has, stay.
             _extract_symbol_tables(rctx, objcopy, name)
             for module in _list_dirs(rctx, "{}/prefab/modules".format(name)):
-                rctx.delete("{}/prefab/modules/{}/libs".format(name, module))
+                libs = "{}/prefab/modules/{}/libs".format(name, module)
+                for platform in _list_dirs(rctx, libs):
+                    for lib in rctx.path("{}/{}".format(libs, platform)).readdir():
+                        if lib.basename.endswith(".so"):
+                            rctx.delete(lib)
             attrs.update({
                 "aar_package": repr(_manifest_package(rctx, "{}/AndroidManifest.xml".format(name))),
                 "assets": 'glob(["{}/assets/**"], allow_empty = True)'.format(name),
@@ -211,6 +224,7 @@ def _android_maven_repository_impl(rctx):
                 "proguard_specs": 'glob(["{}/proguard.txt"], allow_empty = True)'.format(name),
                 "r_txt": 'glob(["{}/R.txt"], allow_empty = True)'.format(name),
                 "res": 'glob(["{}/res/**"], exclude = ["**/.*"], allow_empty = True)'.format(name),
+                "static_libs": 'glob(["{}/prefab/modules/*/libs/*/*.a"], allow_empty = True)'.format(name),
             })
         elif packaging == "jar":
             jar = "{0}/{0}.jar".format(name)
@@ -226,7 +240,7 @@ def _android_maven_repository_impl(rctx):
     # `implementation(react-android)` would; everything else is runtime-only.
     # Every artifact is also reachable by name, for the Maven dependencies of an app's libraries.
     roots = repr([":" + r for r in lock["roots"]])
-    artifacts = repr({":" + name: name for name in sorted(lock["artifacts"])})
+    artifacts = repr({":" + name: name for name in sorted(lock["artifacts"]) if name not in files})
     build.append("android_maven_set(\n    name = \"_all\",\n    roots = {},\n    artifacts = {},\n)\n".format(roots, artifacts))
     rctx.file("BUILD.bazel", "\n".join(build))
 

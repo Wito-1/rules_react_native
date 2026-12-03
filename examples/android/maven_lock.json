@@ -1645,6 +1645,14 @@
       "sha256": "ae8f26bbc6b6168a3caa3a36752cd3b500247fbc02a28cea283f641bf7062ea0",
       "url": "https://repo1.maven.org/maven2/io/github/expo/expo-modules-v2-react/0.2.7/expo-modules-v2-react-0.2.7.aar"
     },
+    "io_github_expo_expo_modules_v2_react_cpp": {
+      "api_deps": [],
+      "coordinate": "io.github.expo:expo-modules-v2-react:0.2.7:cpp@zip",
+      "deps": [],
+      "packaging": "zip",
+      "sha256": "4ee0ca007bfdbca0e83037735033787016ff550dd0f074c95766bf20c046a07a",
+      "url": "https://repo1.maven.org/maven2/io/github/expo/expo-modules-v2-react/0.2.7/expo-modules-v2-react-0.2.7-cpp.zip"
+    },
     "io_github_expo_kolibri_kolibri_android": {
       "api_deps": [
         "org_jetbrains_kotlin_kotlin_stdlib"

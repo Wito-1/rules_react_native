@@ -28,6 +28,7 @@
     "io.github.expo.pika:pika-api:1.1.0",
     "io.github.expo:expo-modules-v2-compiler-plugin:0.2.7-2.2.10",
     "io.github.expo:expo-modules-v2-react:0.2.7",
+    "io.github.expo:expo-modules-v2-react:0.2.7:cpp@zip",
     "io.github.zhongwuzw:mmkv:2.4.1",
     "org.brotli:dec:0.1.2",
     "org.jetbrains.kotlin:kotlin-reflect:2.2.10",

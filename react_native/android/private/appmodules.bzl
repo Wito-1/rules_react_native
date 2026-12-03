@@ -258,6 +258,7 @@ def _shared_library(ctx, abi, soname, unit, link_libs, headers, include_dirs, sh
 def _react_native_appmodules_impl(ctx):
     infos = collect_android_infos(resolve_app_deps(ctx.attr.deps))
     native_libs = pick_native_libs(depset(transitive = [i.native_libs for i in infos]).to_list())
+    static_libs = depset(transitive = [i.static_libs for i in infos]).to_list()
     headers = depset(transitive = [i.cc_headers for i in infos])
     include_dirs = depset(transitive = [i.cc_include_dirs for i in infos]).to_list()
 
@@ -373,7 +374,7 @@ def _react_native_appmodules_impl(ctx):
         # Link against the unstripped copies: same symbols, and no dependency on the strip step.
         built = {}
         abi_libs = {}
-        for lib in native_libs:
+        for lib in native_libs + static_libs:
             if lib.abi == abi:
                 abi_libs.setdefault(lib.file.basename, lib.file)
         for soname in _shared_libraries_in_order(shared):

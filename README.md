@@ -312,6 +312,12 @@ plugin generates and `ExpoModulesPackage` loads by name. Each module is built as
 - expo-modules-core packages the native libraries it ships prebuilt for the app's exact React
   Native version (`prebuilt_native_libs`); a mismatch fails autolinking, since building them from
   source isn't supported;
+- `libexpo-modules-v2.so`, the native runtime of Expo Modules v2 (modules extending
+  `io.github.expo.modules.v2.Module`, such as expo-application, expo-crypto and expo-haptics), is
+  built from source as expo-modules-core's CMake does (`react_native_expo_modules_v2`): from
+  `io.github.expo:expo-modules-v2-react`'s C++ sources and kolibri-android's static library. The
+  sources are a classifier file the Maven spec pins, `io.github.expo:expo-modules-v2-react:<version>:cpp@zip`
+  (`:autolink` prints it). Without the library, those modules' JS throws "Cannot find native module";
 - `expo` depends on every other module, because its `ExpoModulesV2ModuleList` is filled in by the
   compiler plugin from its classpath.
 - a module the app doesn't depend on itself comes from the closure of the dependency that brings
@@ -535,8 +541,13 @@ metadata:
   `compileClasspath` would; everything is dexed.
 
 AARs are unpacked at fetch time, so their jars, `res/`, `R.txt`, manifests, `jni/` libraries and
-prefab headers are plain build inputs. The prefab `libs/` copies (unstripped duplicates of `jni/`,
-~300 MB for react-android alone) are deleted.
+prefab headers are plain build inputs. The prefab `libs/` shared libraries (unstripped duplicates
+of `jni/`, ~300 MB for react-android alone) are deleted once their symbol tables are extracted;
+prefab static libraries (`.a`) stay, for the shared libraries that link them.
+
+A `libraries` entry in Gradle's file notation, `group:artifact:version:classifier@ext`, pins just
+that file, unresolved; a `zip` is unpacked into a filegroup named `<group>_<artifact>_<classifier>`.
+That is how C++ sources published next to an AAR reach the build.
 
 ### JavaScript
 

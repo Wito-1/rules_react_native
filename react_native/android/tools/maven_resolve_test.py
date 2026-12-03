@@ -298,6 +298,30 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(lock["artifacts"]["lib_x"]["sha256"], "known")
 
 
+    def test_classifier_file_is_pinned_unresolved(self) -> None:
+        self.maven.pom("app:a:1")
+        self.maven.pom("lib.cc:sources:2", [("lib:never:1", "", "")], packaging="aar")
+        lock = mr.build_lock(
+            {"artifacts": ["app:a:1"], "libraries": ["lib.cc:sources:2:cpp@zip"]}, {}
+        )["artifacts"]
+        self.assertEqual(
+            lock["lib_cc_sources_cpp"],
+            {
+                "coordinate": "lib.cc:sources:2:cpp@zip",
+                "deps": [],
+                "api_deps": [],
+                "url": f"{CENTRAL}/lib/cc/sources/2/sources-2-cpp.zip",
+                "packaging": "zip",
+                "sha256": "sha-sources-2-cpp.zip",
+            },
+        )
+        self.assertNotIn("lib_never", lock)
+
+    def test_classifier_file_needs_an_extension(self) -> None:
+        with self.assertRaises(ValueError):
+            mr.build_lock({"artifacts": [], "libraries": ["lib:x:1:cpp@"]}, {})
+
+
 class VersionTest(unittest.TestCase):
     def test_gradle_ordering(self) -> None:
         ordered = [

@@ -4,7 +4,7 @@ Re-run it after adding, removing or upgrading a native npm dependency; the gener
 `//expo:autolink_test` fails while this file is stale.
 """
 
-load("@rules_react_native//react_native:defs.bzl", "react_native_codegen", "react_native_expo_package_list", "react_native_npm_library")
+load("@rules_react_native//react_native:defs.bzl", "react_native_codegen", "react_native_expo_modules_v2", "react_native_expo_package_list", "react_native_npm_library")
 
 # The installed version of each library's package, for `overrides` that pass it to the build.
 VERSIONS = {
@@ -261,6 +261,12 @@ def react_native_libraries(node_modules = ":node_modules", maven = "@rn_maven", 
         npm_package_name = "@expo/log-box",
         package = "expo.modules.logbox",
     )
+    react_native_expo_modules_v2(
+        name = "npm_expo_modules_v2",
+        cpp = maven + "//:io_github_expo_expo_modules_v2_react_cpp",
+        kolibri = maven + "//:io_github_expo_kolibri_kolibri_android",
+        **kwargs
+    )
     _library(
         overrides = overrides,
         kwargs = kwargs,
@@ -269,6 +275,9 @@ def react_native_libraries(node_modules = ":node_modules", maven = "@rn_maven", 
         build_config_constants = {
             "EXPO_MODULES_CORE_VERSION": "String \"58.0.30\"",
         },
+        deps = [
+            ":npm_expo_modules_v2",
+        ],
         java_dirs = [
             "android/src/main/java",
             "android/src/withoutCompose",

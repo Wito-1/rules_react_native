@@ -539,6 +539,12 @@ function describeExpo(modules, appDeps, reactNativeVersion, reactNativeMinor, ap
   const coreGradle = readGradle(path.join(fs.realpathSync(core.expo.project.sourceDir), "build.gradle"));
   const v2 = gradleVariables(coreGradle).expoModulesV2Version;
   if (!v2) fail("no expoModulesV2Version in expo-modules-core's build.gradle");
+  // libexpo-modules-v2.so, which expo-modules-core's CMake builds from these sources whether or
+  // not the app has v2 modules; ExpoModulesV2Host loads it only when it does.
+  core.expoModulesV2 = {
+    target: "npm_expo_modules_v2",
+    cpp: `io.github.expo:expo-modules-v2-react:${v2}:cpp@zip`,
+  };
   for (const lib of libs) {
     if (lib !== core) {
       lib.libraryDeps = ["expo-modules-core"];
@@ -724,7 +730,7 @@ function render(libs, label, maven, expoPackageList) {
     '"""',
     "",
     expoPackageList
-      ? 'load("@rules_react_native//react_native:defs.bzl", "react_native_codegen", "react_native_expo_package_list", "react_native_npm_library")'
+      ? 'load("@rules_react_native//react_native:defs.bzl", "react_native_codegen", "react_native_expo_modules_v2", "react_native_expo_package_list", "react_native_npm_library")'
       : 'load("@rules_react_native//react_native:defs.bzl", "react_native_codegen", "react_native_npm_library")',
     "",
     "# The installed version of each library's package, for `overrides` that pass it to the build.",
@@ -771,7 +777,17 @@ function render(libs, label, maven, expoPackageList) {
     if (lib.codegen && lib.codegenCcDirs?.length) a("codegen_cc_dirs", starlarkList(lib.codegenCcDirs, 8));
     if (lib.componentDescriptors) a("component_descriptors", starlarkList(lib.componentDescriptors, 8));
     if (Object.keys(lib.cxxModules).length) a("cxx_modules", starlarkDict(lib.cxxModules, 8));
-    const depTargets = lib.libraryDepTargets ?? lib.libraryDeps.map(targetName);
+    if (lib.expoModulesV2) {
+      lines.push(
+        "    react_native_expo_modules_v2(",
+        `        name = "${lib.expoModulesV2.target}",`,
+        `        cpp = ${mavenLabel(lib.expoModulesV2.cpp.replace(/:[^:]*:([^:@]*)@.*$/, ":$1"))},`,
+        `        kolibri = ${mavenLabel("io.github.expo.kolibri:kolibri-android")},`,
+        "        **kwargs",
+        "    )",
+      );
+    }
+    const depTargets = [...(lib.libraryDepTargets ?? lib.libraryDeps.map(targetName)), ...(lib.expoModulesV2 ? [lib.expoModulesV2.target] : [])];
     if (depTargets.length) {
       a("deps", starlarkList(depTargets.map((t) => `:${t}`), 8));
     }
@@ -903,6 +919,7 @@ function main() {
     for (const d of [...lib.maven, ...(lib.kotlinPlugins ?? [])]) {
       if (!maven.has(d.coordinate) || d.version) maven.set(d.coordinate, d.version);
     }
+    if (lib.expoModulesV2) maven.set(lib.expoModulesV2.cpp, "");
   }
   if (maven.size) {
     console.log(

@@ -105,8 +105,16 @@ that re-pinning the examples is a no-op, and checks that Linux arm64 fails with 
   `llvm-objcopy --strip-unneeded`, the unstripped one is `native_debug_libs`. Prebuilt libraries'
   symbol tables (`native_symbols`) are made at fetch time: `android_maven_repository` runs the host
   NDK's `llvm-objcopy --strip-debug` on each AAR's `prefab/` copy of a `jni/` library before
-  deleting `prefab/.../libs` (~300MB). `native_symbols.py` keeps only tables whose GNU build ID
+  deleting the `.so` files in `prefab/.../libs` (~300MB); `.a` files stay (`static_libs`, linked
+  by `links` like a `jni/` library). `native_symbols.py` keeps only tables whose GNU build ID
   matches a packaged library, plus the NDK sysroot's `libc++_shared.so`.
+- **Expo Modules v2** (`react_native_expo_modules_v2`, `expo.bzl`): libexpo-modules-v2.so from the
+  `expo-modules-v2-react:<v>:cpp@zip` the Maven spec pins (a classifier file: `maven_resolve.py`
+  `_file_entry`, unpacked into a filegroup), mirroring that zip's CMakeLists.txt: its sources minus
+  `expo-modules-v2/OnLoad.cpp`, expo-jsi compiled in, kolibri's `libkolibri.a`, hidden visibility.
+  Kotlin loads it by name (`Kolibri.load("expo-modules-v2")`) only when `ExpoModulesV2ModuleList`
+  lists modules; R8 inlines that list into ExpoModulesV2Host, so don't look for `getModules` in a
+  minified dex. Recheck the sources and flags against the CMakeLists.txt when the version moves.
 - **versionCode from `--embed_label`** (`version_code_from_embed_label`): `stamp_version_code.py`
   rewrites the merged manifest from `ctx.info_file`. That file changes with every commit, so only
   this one small action may read it; aapt2 keeps a manifest's versionCode over `--version-code`.
