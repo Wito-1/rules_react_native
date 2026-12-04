@@ -717,22 +717,67 @@ cache, a remote cache or build logs. Use apksigner's `env:` or `file:` password 
 
 _SIGN_BUNDLE_SCRIPT = """\
 #!/usr/bin/env bash
-# Signs {name}'s app bundle for upload with a key that stays out of Bazel. Arguments go to
-# `jarsigner`, key alias last, e.g.
+# Signs {name}'s app bundle for upload with a key that stays out of Bazel:
+#   bazel run {label} -- [--output <file or directory>] [<jarsigner options> <key alias>]
+# Without jarsigner options, the key comes from {prefix}_STORE_FILE, {prefix}_STORE_PASSWORD,
+# {prefix}_KEY_ALIAS and {prefix}_KEY_PASSWORD (when the app sets signing_env_prefix), e.g.
 #   bazel run {label} -- -keystore upload.jks -storepass:env KS_PASS upload
 set -euo pipefail
 runfiles="$(cd "${{RUNFILES_DIR:-$0.runfiles}}" && pwd)"
 cd "${{BUILD_WORKING_DIRECTORY:-$PWD}}"
-if [ $# -lt 1 ]; then
-  echo "usage: bazel run {label} -- <jarsigner options> <key alias>" >&2
+prefix="{prefix}"
+out="{default_out}"
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --output)
+      if [ $# -lt 2 ]; then
+        echo "error: --output needs a path" >&2
+        exit 2
+      fi
+      out="$2"
+      if [ -d "$out" ] || [[ "$out" == */ ]]; then out="${{out%/}}/{default_out}"; fi
+      shift 2
+      ;;
+    -signedjar)
+      out="$2"
+      shift 2
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+mkdir -p "$(dirname "$out")"
+if [ ${{#args[@]}} -gt 0 ]; then
+  "$runfiles/{jarsigner}" -signedjar "$out" "${{args[@]:0:${{#args[@]}}-1}}" "$runfiles/{aab}" "${{args[${{#args[@]}}-1]}}"
+elif [ -n "$prefix" ]; then
+  missing=()
+  for v in STORE_FILE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+    if [ -z "$(printenv "${{prefix}}_$v" || true)" ]; then missing+=("${{prefix}}_$v"); fi
+  done
+  if [ ${{#missing[@]}} -gt 0 ]; then
+    echo "error: {name}'s bundle is signed with the upload key from these variables, which aren't set:" >&2
+    printf '  %s\\n' "${{missing[@]}}" >&2
+    exit 1
+  fi
+  store_file_var="${{prefix}}_STORE_FILE"
+  key_alias_var="${{prefix}}_KEY_ALIAS"
+  if [ ! -f "${{!store_file_var}}" ]; then
+    echo "error: ${{prefix}}_STORE_FILE is ${{!store_file_var}}, which isn't a file." >&2
+    exit 1
+  fi
+  # jarsigner reads the passwords from the environment, never the command line.
+  "$runfiles/{jarsigner}" -signedjar "$out" -keystore "${{!store_file_var}}" \\
+    -storepass:env "${{prefix}}_STORE_PASSWORD" -keypass:env "${{prefix}}_KEY_PASSWORD" \\
+    "$runfiles/{aab}" "${{!key_alias_var}}"
+else
+  echo "usage: bazel run {label} -- [--output <path>] <jarsigner options> <key alias>" >&2
   exit 2
 fi
-out=()
-case " $* " in
-  *" -signedjar "*) ;;
-  *) out=(-signedjar "{default_out}"); echo "Writing {default_out} in $PWD" ;;
-esac
-"$runfiles/{jarsigner}" "${{out[@]}}" "${{@:1:$#-1}}" "$runfiles/{aab}" "${{@: -1}}"
+case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
+echo "Signed {name}'s bundle: $out"
 """
 
 def _android_sign_bundle_impl(ctx):
@@ -744,6 +789,7 @@ def _android_sign_bundle_impl(ctx):
         name = ctx.attr.apk.label.name,
         label = str(ctx.label),
         default_out = default_out,
+        prefix = ctx.attr.env_prefix,
         jarsigner = _rlocation(ctx.workspace_name, runtime.java_home_runfiles_path + "/bin/jarsigner"),
         aab = _rlocation(ctx.workspace_name, info.aab.short_path),
     ), is_executable = True)
@@ -755,10 +801,11 @@ android_sign_bundle = rule(
     doc = """`bazel run` target that signs an app's .aab with an upload key passed at run time.
 
 As with `android_sign`, the keystore and password never become action inputs. Use jarsigner's
-`-storepass:env VAR` or `-storepass:file path` forms.""",
+`-storepass:env VAR` or `-storepass:file path` forms, or `env_prefix`.""",
     executable = True,
     attrs = {
         "apk": attr.label(providers = [AndroidApkInfo], mandatory = True),
+        "env_prefix": attr.string(doc = "Without jarsigner options, sign with the key from `<env_prefix>_STORE_FILE`, `_STORE_PASSWORD`, `_KEY_ALIAS` and `_KEY_PASSWORD`."),
         "_jdk": attr.label(default = "@rules_java//toolchains:remotejdk_21", providers = [java_common.JavaRuntimeInfo]),
     },
 )

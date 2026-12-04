@@ -1,6 +1,7 @@
 load("@aspect_rules_jest//jest:defs.bzl", "jest_test")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_react_native//react_native:defs.bzl", "react_native_android_app", "react_native_apk_test", "react_native_bundle", "react_native_dev_server")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 npm_link_all_packages(name = "node_modules")
 
@@ -47,6 +48,8 @@ react_native_android_app(
     manifest = "android/AndroidManifest.xml",
     package = "com.example.hello",
     res = _RES,
+    # `bazel run :hello.aab.sign` signs the store bundle with the key from HELLO_UPLOAD_*.
+    signing_env_prefix = "HELLO_UPLOAD",
 )
 
 # Debug: JS comes from `ibazel run :start`, with Fast Refresh and the dev menu.
@@ -63,6 +66,22 @@ react_native_dev_server(
     name = "start",
     srcs = _JS_SRCS,
     node_modules = ":node_modules",
+)
+
+# Signs the bundle through `:hello.aab.sign` with the key from HELLO_UPLOAD_* (the ruleset's public
+# debug keystore here) and verifies the signature.
+sh_test(
+    name = "hello_aab_sign_test",
+    size = "small",
+    srcs = ["aab_sign_test.sh"],
+    data = [
+        ":hello.aab.sign",
+        "@rules_react_native//react_native/android:debug.keystore",
+    ],
+    env = {
+        "KEYSTORE": "$(rlocationpath @rules_react_native//react_native/android:debug.keystore)",
+        "SIGN": "$(rlocationpath :hello.aab.sign)",
+    },
 )
 
 react_native_apk_test(

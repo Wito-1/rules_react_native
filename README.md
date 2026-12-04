@@ -406,6 +406,13 @@ For release keys, `bazel run //app:<name>.sign -- <apksigner sign args>` signs t
 unsigned APK at run time. The keystore and its password (`env:VAR` or `file:path`) never become
 build inputs, so they can't reach the action cache, a remote cache or build logs.
 
+`bazel run //app:<name>.aab.sign -- [--output <file or directory>] <jarsigner options> <key alias>`
+signs the app bundle for Play the same way (`-storepass:env VAR`). With `signing_env_prefix =
+"MY_UPLOAD"` on the app, it needs no jarsigner options: the key comes from `MY_UPLOAD_STORE_FILE`,
+`MY_UPLOAD_STORE_PASSWORD`, `MY_UPLOAD_KEY_ALIAS` and `MY_UPLOAD_KEY_PASSWORD`, which is how a CI
+job hands it its secrets, and a missing one fails with its name. Relative paths are relative to the
+directory `bazel run` was invoked from.
+
 ### Testing
 
 `react_native_apk_test` checks an APK without a device: the manifest's package (`aapt2`), 16 KiB

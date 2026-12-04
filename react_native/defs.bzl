@@ -67,6 +67,7 @@ def react_native_android_app(
         keystore = Label("//react_native/android:debug.keystore"),
         keystore_password = "android",
         key_alias = "androiddebugkey",
+        signing_env_prefix = None,
         javacopts = [],
         kotlincopts = [],
         **kwargs):
@@ -145,6 +146,9 @@ def react_native_android_app(
         keystore_password: Password of `keystore` and of its key. It's an action argument, so only
             for keys that aren't secret.
         key_alias: Alias of the signing key in `keystore`.
+        signing_env_prefix: With it, `bazel run <name>.aab.sign` signs the bundle with the upload key
+            from `<prefix>_STORE_FILE`, `_STORE_PASSWORD`, `_KEY_ALIAS` and `_KEY_PASSWORD` (a CI
+            job's secrets, say) instead of jarsigner options.
         javacopts: Extra javac flags for `srcs`.
         kotlincopts: Extra kotlinc flags for Kotlin `srcs`.
         **kwargs: Common attributes (tags, visibility, ...) applied to every generated target.
@@ -245,6 +249,7 @@ def react_native_android_app(
     android_sign_bundle(
         name = name + ".aab.sign",
         apk = name,
+        env_prefix = signing_env_prefix or "",
         **kwargs
     )
     android_install_bundle(
